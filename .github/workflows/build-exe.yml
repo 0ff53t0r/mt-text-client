@@ -1,0 +1,37 @@
+name: Build Windows exe
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/build-exe.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  build-win-x64:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup .NET 8
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Setup Python 3
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.x'
+
+      - name: Publish (win-x64, framework-dependent)
+        run: dotnet publish MTTextClient.csproj -c Release -r win-x64 --self-contained false -o publish
+
+      - name: Upload MTTextClient artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: MTTextClient-win-x64
+          path: publish/
+          if-no-files-found: error
