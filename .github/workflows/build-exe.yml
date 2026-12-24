@@ -8,7 +8,7 @@ on:
       - '.github/workflows/build-exe.yml'
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build-win-x64:
@@ -29,9 +29,25 @@ jobs:
       - name: Publish (win-x64, framework-dependent)
         run: dotnet publish MTTextClient.csproj -c Release -r win-x64 --self-contained false -o publish
 
-      - name: Upload MTTextClient artifact
+      - name: Package zip
+        shell: pwsh
+        run: Compress-Archive -Path publish/* -DestinationPath MTTextClient-win-x64.zip -Force
+
+      - name: Upload workflow artifact
         uses: actions/upload-artifact@v4
         with:
           name: MTTextClient-win-x64
-          path: publish/
+          path: MTTextClient-win-x64.zip
           if-no-files-found: error
+
+      - name: Publish release asset
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release view build-win-x64 *> $null
+          if ($LASTEXITCODE -ne 0) {
+            gh release create build-win-x64 MTTextClient-win-x64.zip --title 'MTTextClient win-x64' --notes 'Automatic Windows build of MTTextClient'
+          } else {
+            gh release upload build-win-x64 MTTextClient-win-x64.zip --clobber
+          }
