@@ -1,0 +1,57 @@
+name: Build C# bridge
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'bridge/**'
+      - '.github/workflows/bridge.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  bridge-win-x64:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup .NET 8
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Setup Python 3
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.x'
+
+      - name: Restore pinned vendor assemblies
+        run: python scripts/fetch_vendor_libs.py --rid win-x64
+
+      - name: Publish bridge
+        run: dotnet publish bridge/MtBridge.csproj -c Release -o publish/bridge
+
+      - name: Package zip
+        shell: pwsh
+        run: Compress-Archive -Path publish/bridge/* -DestinationPath MtBridge-win-x64.zip -Force
+
+      - name: Upload workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: MtBridge-win-x64
+          path: MtBridge-win-x64.zip
+          if-no-files-found: error
+
+      - name: Publish release asset
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release view bridge-win-x64 *> $null
+          if ($LASTEXITCODE -ne 0) {
+            gh release create bridge-win-x64 MtBridge-win-x64.zip --title 'MtBridge win-x64' --notes 'C# bridge for the Rust host: UDPClient.SendTradeSubscribe via UnmanagedCallersOnly'
+          } else {
+            gh release upload bridge-win-x64 MtBridge-win-x64.zip --clobber
+          }
